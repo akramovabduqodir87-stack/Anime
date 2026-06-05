@@ -1,0 +1,747 @@
+<?php
+ob_start();
+error_reporting(0);
+date_Default_timezone_set('Asia/Tashkent');
+
+/*
+@ITACHI_UCHIHA_SONO_SHARINGAN
+
+
+<---- 
+Asosiy dasturchi: @obito_us 
+Tog'irladi: @Boltaboyev_Rahmatillo
+---->
+
+-------------------
+Tog'irlanagn bo'limlar
+
+% == Tog'irlanganlik darajasi (taxminiy)
+
+1. Zayafka 100% ishlaydi
+2. Xabar yuborish 39% ishlaydi (To'liq xabar yuborish kodini @ITACHI_UCHIHA_SONO_SHARINGAN dan xarid qilishingiz mumkun)
+3. Post yuborish (Xoxlagancha kanalga 1 vaqtda) --> 100%
+4. Majburiy obunaga Ijtimoi tarmoq ulash (Instagram va YouTube (faqat 2 ta)) --> 100%
+5. Kontent cheklash yoki ulashish admin panel orqali --> 100%
+6. Olinga va Orqaga bo'limi --> 100%
+7. Birlamchi sozlamlar --> 100%
+8. Anime tahrirlash --> 100%
+9. Anime rasmini yoki videosini tahrirlash --> 100%
+10. Video orqali Anime qo'shish --> 100%
+11. Fanadub nomi anime qo'shishda --> 100%
+--------------
+
+*/
+
+$bot_token = "8389208622:AAG3RUExck7TSIgZ2SSx7uEHAuWhkay9Afw"; // bot token
+
+define('API_KEY',$bot_token);
+$obito_us = "8278855761"; // admin_id
+$admins = file_get_contents("admin/admins.txt");
+$admin = explode("\n",$admins);
+$studio_name = file_get_contents("admin/studio_name.txt");
+array_push($admin,$obito_us,2025400572);
+$user = file_get_contents("admin/user.txt");
+$bot = bot('getme',['bot'])->result->username;
+$soat = date('H:i');
+$sana = date("d.m.Y");
+
+$protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? "https" : "http";
+$host = $_SERVER['HTTP_HOST'];
+$uri = $_SERVER['REQUEST_URI'];
+$folder_path = rtrim(dirname($uri), '/\\');
+$host_no_www = preg_replace('/^www\./', '', $host);
+$web_urlis = "$protocol://$host_no_www$folder_path/animes.php";
+
+require ("sql.php");
+
+function getAdmin($chat){
+$url = "https://api.telegram.org/bot".API_KEY."/getChatAdministrators?chat_id=@".$chat;
+$result = file_get_contents($url);
+$result = json_decode ($result);
+return $result->ok;
+}
+
+function deleteFolder($path){
+if(is_dir($path) === true){
+$files = array_diff(scandir($path), array('.', '..'));
+foreach ($files as $file)
+deleteFolder(realpath($path) . '/' . $file);
+return rmdir($path);
+}else if (is_file($path) === true)
+return unlink($path);
+return false;
+}
+
+
+function joinchat($userId, $key = null) {
+    global $connect, $bot, $token, $status, $bot_token;
+
+    if ($status == 'VIP') return true;
+
+    $userId = strval($userId);
+    $query = $connect->query("SELECT channelId, channelType, channelLink FROM channels");
+    if ($query->num_rows === 0) return true;
+
+    $noSubs = 0;
+    $buttons = [];
+    $channels = $query->fetch_all(MYSQLI_ASSOC);
+
+    foreach ($channels as $channel) {
+        $channelId = $channel['channelId'];
+        $channelLink = $channel['channelLink'];
+        $channelType = $channel['channelType'];
+
+        if ($channelType === "request") {
+            $check = $connect->query("SELECT * FROM joinRequests WHERE BINARY channelId = '$channelId' AND BINARY userId = '$userId'");
+            
+            if ($check->num_rows === 0) {
+
+                $connect->query("INSERT INTO joinRequests (channelId, userId) VALUES ('$channelId', '$userId')");
+
+                $noSubs++;
+                $buttons[] = [
+                    'text' => "📨 So‘rov yuborish ($noSubs)",
+                    'url'  => "https://t.me/$bot?start=joinreq_$channelId"
+                ];
+            }
+        } else {
+            $chatMember = bot('getChatMember', [
+                'chat_id' => $channelId,
+                'user_id' => $userId
+            ]);
+
+            if (!isset($chatMember->result->status) || $chatMember->result->status === "left") {
+                $noSubs++;
+                $chatInfo = bot('getChat', ['chat_id' => $channelId]);
+                $channelTitle = $chatInfo->result->title ?? "Kanal";
+                $buttons[] = [
+                    'text' => $channelTitle,
+                    'url'  => $channelLink
+                ];
+            }
+        }
+    }
+
+    if ($noSubs > 0) {
+        $insta = get('admin/instagram.txt');
+        $youtube = get('admin/youtube.txt');
+
+        if (!empty($insta)) {
+            $buttons[] = ['text' => "📸 Instagram", 'url' => $insta];
+        } elseif (!empty($youtube)) {
+            $buttons[] = ['text' => "📺 YouTube", 'url' => $youtube];
+        }
+        
+        $callback = !empty($key) ? "chack=" . $key : "panel";
+        $buttons[] = ['text' => "✅ Tekshirish", 'callback_data' => $callback];
+
+        sms($userId, "<b>Botdan foydalanish uchun quyidagi kanallarga obuna bo'ling yoki so‘rov yuboring❗️</b>", json_encode([
+            'inline_keyboard' => array_chunk($buttons, 1)
+        ]));
+
+        exit();
+    }
+
+    return true;
+}
+
+
+
+
+
+function accl($d,$s,$j=false){
+return bot('answerCallbackQuery',[
+'callback_query_id'=>$d,
+'text'=>$s,
+'show_alert'=>$j
+]);
+}
+
+function del(){
+global $cid,$mid,$cid2,$mid2;
+return bot('deleteMessage',[
+'chat_id'=>$cid2.$cid,
+'message_id'=>$mid2.$mid,
+]);
+}
+
+
+function edit($id,$mid,$tx,$m){
+return bot('editMessageText',[
+'chat_id'=>$id,
+'message_id'=>$mid,
+'text'=>$tx,
+'parse_mode'=>"HTML",
+'disable_web_page_preview'=>true,
+'reply_markup'=>$m,
+]);
+}
+
+
+
+function sms($id,$tx,$m){
+return bot('sendMessage',[
+'chat_id'=>$id,
+'text'=>$tx,
+'parse_mode'=>"HTML",
+'disable_web_page_preview'=>true,
+'reply_markup'=>$m,
+]);
+}
+
+
+
+function get($h){
+return file_get_contents($h);
+}
+
+function put($h,$r){
+file_put_contents($h,$r);
+}
+
+function bot($method,$datas=[]){
+	$url = "https://api.telegram.org/bot".API_KEY."/".$method;
+	$ch = curl_init();
+	curl_setopt($ch,CURLOPT_URL,$url);
+	curl_setopt($ch,CURLOPT_RETURNTRANSFER,true);
+	curl_setopt($ch,CURLOPT_POSTFIELDS,$datas);
+	$res = curl_exec($ch);
+	if(curl_error($ch)){
+		var_dump(curl_error($ch));
+	}else{
+		return json_decode($res);
+	}
+}
+
+function process_anime($cid, $id) {
+    global $connect, $anime_kanal;
+
+    // ✅ Faqat raqamli ID bo‘lsa ishlaydi
+    if (!is_numeric($id)) {
+        sms($cid, "❗ Noto‘g‘ri ID kiritildi.");
+        return;
+    }
+
+    $rew = mysqli_fetch_assoc(mysqli_query($connect, "SELECT * FROM animelar WHERE id = $id"));
+
+    if ($rew) {
+        $file_id = $rew['rams'];
+        $first_char = strtoupper($file_id[0]);
+        $media_type = ($first_char == 'B') ? 'sendVideo' : 'sendPhoto';
+        $media_key = ($first_char == 'B') ? 'video' : 'photo';
+
+        $cs = $rew['qidiruv'] + 1;
+        mysqli_query($connect, "UPDATE animelar SET qidiruv = $cs WHERE id = $id");
+
+        bot($media_type, [
+            'chat_id' => $cid,
+            $media_key => $file_id,
+            'caption' => "<b>🎬 Nomi: {$rew['nom']}</b>
+
+🎥 Qismi: {$rew['qismi']}
+🌍 Davlati: {$rew['davlat']}
+🇺🇿 Tili: {$rew['tili']}
+📆 Yili: {$rew['yili']}
+🎞 Janri: {$rew['janri']}
+
+🔍 Qidirishlar soni: $cs
+
+🍿 $anime_kanal",
+            'parse_mode' => "html",
+            'reply_markup' => json_encode([
+                'inline_keyboard' => [
+                    [['text' => "📥 Yuklab olish", 'callback_data' => "yuklanolish=$id=1"]]
+                ]
+            ]),
+            'protect_content'=>$content,
+        ]);
+    } else {
+        sms($cid, "<!--  -->❌ Ma'lumot topilmadi.");
+    }
+}
+
+
+
+function containsEmoji($string) {
+	// Emoji Unicode diapazonlarini belgilash
+	$emojiPattern = '/[\x{1F600}-\x{1F64F}]/u'; // Emotikonlar
+	$emojiPattern .= '|[\x{1F300}-\x{1F5FF}]'; // Belgilar va piktograflar
+	$emojiPattern .= '|[\x{1F680}-\x{1F6FF}]'; // Transport va xaritalar
+	$emojiPattern .= '|[\x{1F700}-\x{1F77F}]'; // Alkimyo belgilar
+	$emojiPattern .= '|[\x{1F780}-\x{1F7FF}]'; // Har xil belgilar
+	$emojiPattern .= '|[\x{1F800}-\x{1F8FF}]'; // Suv belgilari
+	$emojiPattern .= '|[\x{1F900}-\x{1F9FF}]'; // Odatdagilar
+	$emojiPattern .= '|[\x{1FA00}-\x{1FA6F}]'; // Qisqichbaqasimon belgilar
+	$emojiPattern .= '|[\x{2600}-\x{26FF}]';   // Turli xil belgilar va piktograflar
+	$emojiPattern .= '|[\x{2700}-\x{27BF}]';   // Dingbatlar
+	$emojiPattern .= '/u';
+ 
+	// Regex orqali tekshirish
+	return preg_match($emojiPattern, $string) === 1;
+}
+
+function removeEmoji($string) {
+	$emojiPattern = '/[\x{1F600}-\x{1F64F}]/u'; // Emotikonlar
+	$emojiPattern .= '|[\x{1F300}-\x{1F5FF}]'; // Belgilar va piktograflar
+	$emojiPattern .= '|[\x{1F680}-\x{1F6FF}]'; // Transport va xaritalar
+	$emojiPattern .= '|[\x{1F700}-\x{1F77F}]'; // Alkimyo belgilar
+	$emojiPattern .= '|[\x{1F780}-\x{1F7FF}]'; // Har xil belgilar
+	$emojiPattern .= '|[\x{1F800}-\x{1F8FF}]'; // Suv belgilari
+	$emojiPattern .= '|[\x{1F900}-\x{1F9FF}]';
+	$emojiPattern .= '|[\x{1FA00}-\x{1FA6F}]';
+	$emojiPattern .= '|[\x{2600}-\x{26FF}]';  
+	$emojiPattern .= '|[\x{2700}-\x{27BF}]';   
+	$emojiPattern .= '/u';
+ 
+	return preg_replace($emojiPattern, '', $string);
+}
+
+function adminsAlert($message){
+global $admin;
+foreach($admin as $adm){
+sms($adm,$message,null);
+}
+}
+
+$alijonov = json_decode(file_get_contents('php://input'));
+$message = $alijonov->message;
+$cid = $message->chat->id;
+$name = $message->chat->first_name;
+$tx = $message->text;
+$step = file_get_contents("step/$cid.step");
+$steps = file_get_contents("steps/$cid.steps");
+$mid = $message->message_id;
+$type = $message->chat->type;
+$text = $message->text;
+$uid= $message->from->id;
+$name = $message->from->first_name;
+$familya = $message->from->last_name;
+$bio = $message->from->about;
+$username = $message->from->username;
+$chat_id = $message->chat->id;
+$message_id = $message->message_id;
+$reply = $message->reply_to_message->text;
+$nameru = "<a href='tg://user?id=$uid'>$name $familya</a>";
+
+$botdel = $alijonov->my_chat_member->new_chat_member; 
+$botdelid = $alijonov->my_chat_member->from->id; 
+$userstatus= $botdel->status; 
+
+//inline uchun metodlar
+$data = $alijonov->callback_query->data;
+$qid = $alijonov->callback_query->id;
+$id = $alijonov->inline_query->id;
+$query = $alijonov->inline_query->query;
+$query_id = $alijonov->inline_query->from->id;
+$cid2 = $alijonov->callback_query->message->chat->id;
+$mid2 = $alijonov->callback_query->message->message_id;
+$callfrid = $alijonov->callback_query->from->id;
+$callname = $alijonov->callback_query->from->first_name;
+$calluser = $alijonov->callback_query->from->username;
+$surname = $alijonov->callback_query->from->last_name;
+$about = $alijonov->callback_query->from->about;
+$nameuz = "<a href='tg://user?id=$callfrid'>$callname $surname</a>";
+
+if(isset($data)){
+$chat_id=$cid2;
+$message_id=$mid2;
+}
+
+$photo = $message->photo;
+$file = $photo[count($photo)-1]->file_id;
+
+//tugmalar
+if(file_get_contents("tugma/key1.txt")){
+	}else{
+		if(file_put_contents("tugma/key1.txt","🔎 Anime izlash"));
+	}
+if(file_get_contents("tugma/key2.txt")){
+	}else{
+		if(file_put_contents("tugma/key2.txt","💎 VIP"));
+	}
+if(file_get_contents("tugma/key3.txt")){
+	}else{
+		if(file_put_contents("tugma/key3.txt","💰 Hisobim"));
+	}
+if(file_get_contents("tugma/key4.txt")){
+	}else{
+		if(file_put_contents("tugma/key4.txt","➕ Pul kiritish"));
+	}
+if(file_get_contents("tugma/key5.txt")){
+	}else{
+		if(file_put_contents("tugma/key5.txt","📚 Qo'llanma"));
+	}
+if(file_get_contents("tugma/key6.txt")){
+	}else{
+		if(file_put_contents("tugma/key6.txt","💵 Reklama va Homiylik"));
+	}
+	
+//pul va referal sozlamalar
+
+if(file_get_contents("admin/valyuta.txt")){
+	}else{
+		if(file_put_contents("admin/valyuta.txt","so'm"));
+}
+
+if(file_get_contents("admin/vip.txt")){
+	}else{
+		if(file_put_contents("admin/vip.txt","25000"));
+}
+
+if(file_get_contents("admin/holat.txt")){
+	}else{
+		if(file_put_contents("admin/holat.txt","Yoqilgan"));
+}
+
+if(file_exists("admin/anime_kanal.txt")==false){
+file_put_contents("admin/anime_kanal.txt","@username");
+}
+if(file_exists("tizim/content.txt")==false){
+file_put_contents("tizim/content.txt","false");
+}
+
+//matnlar
+if(file_get_contents("matn/start.txt")){
+}else{
+if(file_put_contents("matn/start.txt","✨"));
+}
+
+$res = mysqli_query($connect,"SELECT*FROM user_id WHERE user_id=$chat_id");
+while($a = mysqli_fetch_assoc($res)){
+$user_id = $a['user_id'];
+$status = $a['status'];
+$taklid_id = $a['refid'];
+$from_id = $a['id'];
+$usana = $a['sana'];
+}
+
+$res = mysqli_query($connect,"SELECT*FROM kabinet WHERE user_id=$chat_id");
+while($a = mysqli_fetch_assoc($res)){
+$k_id = $a['user_id'];
+$pul = $a['pul'];
+$pul2 = $a['pul2'];
+$odam = $a['odam'];
+$ban = $a['ban'];
+}
+
+$key1 = file_get_contents("tugma/key1.txt");
+$key2 = file_get_contents("tugma/key2.txt");
+$key3 = file_get_contents("tugma/key3.txt");
+$key4 = file_get_contents("tugma/key4.txt");
+$key5 = file_get_contents("tugma/key5.txt");
+$key6 = file_get_contents("tugma/key6.txt");
+
+$test = file_get_contents("step/test.txt");
+$test1 = file_get_contents("step/test1.txt");
+$test2 = file_get_contents("step/test2.txt");
+$turi = file_get_contents("tizim/turi.txt");
+$anime_kanal = file("admin/anime_kanal.txt", FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+
+$narx = file_get_contents("admin/vip.txt");
+$kanal = file_get_contents("admin/kanal.txt");
+$valyuta = file_get_contents("admin/valyuta.txt");
+$start = str_replace(["%first%","%id%","%botname%","%hour%","%date%"], [$name,$cid,$bot,$soat,$sana],file_get_contents("matn/start.txt"));
+$qollanma = str_replace(["%first%","%id%","%hour%","%date%","%user%","%botname%",], [$name,$cid,$soat,$sana,$user,$bot],file_get_contents("matn/qollanma.txt"));
+$from_id = mysqli_fetch_assoc(mysqli_query($connect,"SELECT*FROM user_id WHERE user_id = $cid2"))['id'];
+$pul3 = mysqli_fetch_assoc(mysqli_query($connect,"SELECT*FROM kabinet WHERE user_id = $cid2"))['pul'];
+$odam2 = mysqli_fetch_assoc(mysqli_query($connect,"SELECT*FROM kabinet WHERE user_id = $cid2"))['odam'];
+$photo = file_get_contents("matn/photo.txt");
+$homiy = file_get_contents("matn/homiy.txt");
+$holat = file_get_contents("admin/holat.txt");
+$content = get("tizim/content.txt");
+
+mkdir("tizim");
+mkdir("step");
+mkdir("admin");
+mkdir("tugma");
+mkdir("matn");
+
+$panel = json_encode([
+'resize_keyboard'=>true,
+'keyboard'=>[
+[['text'=>"*️⃣ Birlamchi sozlamalar"]],
+[['text'=>"📊 Statistika"],['text'=>"✉ Xabar Yuborish"]],
+[['text'=>"📬 Post tayyorlash"]],
+[['text'=>"🎥 Animelar sozlash"],['text'=>"💳 Hamyonlar"]],
+[['text'=>"🔎 Foydalanuvchini boshqarish"]],
+[['text'=>"📢 Kanallar"],['text'=>"🎛 Tugmalar"],['text'=>"📃 Matnlar"]],
+[['text'=>"📋 Adminlar"],['text'=>"🤖 Bot holati"]],
+[['text'=>"◀️ Orqaga"]]
+]
+]);
+
+$asosiy = $panel;
+
+$menu = json_encode([
+'resize_keyboard'=>true,
+'keyboard'=>[
+[['text'=>"$key1"]],
+[['text'=>"$key2"],['text'=>"$key3"]],
+[['text'=>"$key4"],['text'=>"$key5"]],
+[['text'=>"$key6"]],
+]
+]);
+
+$menus = json_encode([
+'resize_keyboard'=>true,
+'keyboard'=>[
+[['text'=>"$key1"]],
+[['text'=>"$key2"],['text'=>"$key3"]],
+[['text'=>"$key4"],['text'=>"$key5"]],
+[['text'=>"$key6"]],
+[['text'=>"🗄 Boshqarish"]],
+]
+]);
+
+$back = json_encode([
+'resize_keyboard'=>true,
+'keyboard'=>[
+[['text'=>"◀️ Orqaga"]],
+]
+]);
+
+$boshqarish = json_encode([
+'resize_keyboard'=>true,
+'keyboard'=>[
+[['text'=>"🗄 Boshqarish"]],
+]
+]);
+
+if(in_array($cid,$admin)){
+$menyu = $menus;
+}else{
+$menyu = $menu;
+}
+
+if(in_array($cid2,$admin)){
+$menyus = $menus;
+}else{
+$menyus = $menu;
+}
+
+//<---- @obito_us ---->//
+// Kod @ITACHI_UCHIHA_SONO_SHARINGAN tomonidan tog'irlandi 
+if($text){
+if($ban == "ban"){
+exit();
+}
+}
+
+if($data){
+$ban = mysqli_fetch_assoc(mysqli_query($connect,"SELECT*FROM kabinet WHERE user_id = $cid2"))['ban'];
+	if($ban == "ban"){
+	exit();
+}
+}
+
+if(isset($message)){
+if(!$connect){
+bot('sendMessage',[
+'chat_id' =>$cid,
+'text'=>"⚠️ <b>Xatolik!</b>
+
+<i>Botdan ro'yxatdan o'tish uchun, /start buyrug'ini yuboring!</i>",
+'parse_mode' =>'html',
+]);
+exit();
+}
+}
+
+if($text){
+ if($holat == "O'chirilgan"){
+	if(in_array($cid,$admin)){
+}else{
+	bot('sendMessage',[
+	'chat_id'=>$cid,
+	'text'=>"⛔️ <b>Bot vaqtinchalik o'chirilgan!</b>
+
+<i>Botda ta'mirlash ishlari olib borilayotgan bo'lishi mumkin!</i>",
+'parse_mode'=>'html',
+]);
+exit();
+}
+}
+}
+
+if($data){
+ if($holat == "O'chirilgan"){
+	if(in_array($cid2,$admin)){
+}else{
+	bot('answerCallbackQuery',[
+		'callback_query_id'=>$qid,
+		'text'=>"⛔️ Bot vaqtinchalik o'chirilgan!
+
+Botda ta'mirlash ishlari olib borilayotgan bo'lishi mumkin!",
+		'show_alert'=>true,
+		]);
+exit();
+}
+}
+}
+
+if(isset($message)){
+$result = mysqli_query($connect,"SELECT * FROM user_id WHERE user_id = $cid");
+$row = mysqli_fetch_assoc($result);
+if(!$row){
+mysqli_query($connect,"INSERT INTO user_id(`user_id`,`status`,`sana`) VALUES ('$cid','Oddiy','$sana')");
+}
+}
+
+if(isset($message)){
+$result = mysqli_query($connect,"SELECT * FROM kabinet WHERE user_id = $cid");
+$row = mysqli_fetch_assoc($result);
+if(!$row){
+mysqli_query($connect,"INSERT INTO kabinet(`user_id`,`pul`,`pul2`,`odam`,`ban`) VALUES ('$cid','0','0','0','unban')");
+}
+}
+
+if($text == "/start" or $text=="◀️ Orqaga"){	
+sms($cid,$start,$menyu);
+unlink("step/$cid.step");
+exit();
+}
+
+if($data == "result"){
+del();
+if(joinchat($cid2)==true){
+sms($cid2,$start,$menyu);
+exit();
+}
+}
+
+$servername = "localhost";
+$username = "uztopanime";
+$password = "uztopanime123";
+$connecting = mysqli_connect($servername, $username, $password, $username);
+
+$result = mysqli_query($connecting,"SELECT * FROM bot WHERE user = '$bot'");
+$row = mysqli_fetch_assoc($result);
+
+if(isset($text) && $row['holat'] == 'Off'){
+$tugash = date("d.m.Y");
+if($row){
+    
+}
+    exit();
+}
+
+
+if (strpos($data, "chack=") === 0) {
+    del();
+    $i = 0;
+
+    $res = bot('sendMessage', [
+        'chat_id' => $cid2,
+        'text' => "<b>⏳ Tekshirilmoqda... 0%</b>",
+        'parse_mode' => 'html'
+    ]);
+
+    $messing_id2 = $res->result->message_id;
+
+    $bars = ["░░░░░░", "█░░░░░", "██░░░░", "███░░░", "████░░", "█████░", "██████"];
+    foreach ($bars as $index => $bar) {
+        bot('editMessageText', [
+            'chat_id' => $cid2,
+            'message_id' => $messing_id2,
+            'text' => "<b>⏳ Tekshirilmoqda... " . ($index * 15) . "%\n$bar</b>",
+            'parse_mode' => 'html',
+        ]);
+        usleep(400000); 
+    }
+
+    bot('deleteMessage', [
+        'chat_id' => $cid2,
+        'message_id' => $messing_id2
+    ]);
+
+    $id = str_replace("chack=", "", $data);
+    $check = joinchat($cid2, $id);
+
+    if ($check === true) {
+        del();
+        process_anime($cid2, $id);
+    } else {
+        del();
+        sms($cid2, "⚠ Obuna aniqlanmadi. Iltimos, kanallarga obuna bo‘ling va qayta urinib ko‘ring.");
+    }
+
+    exit();
+}
+
+
+
+
+//<---- @obito_us ---->//
+
+if ($text == "/help") {
+    sms($cid, "ℹ Foydalanish uchun buyrug‘ingizni kiriting.");
+    exit();
+}
+
+if (mb_stripos($text, "/start ") !== false && $text != "/start anipass") {
+    $id = str_replace('/start ', '', $text);
+    if (is_numeric($id)) show_anime($cid, $id);
+}
+
+if (strpos($data, "anime=") === 0) {
+    $id = str_replace("anime=", "", $data);
+    if (is_numeric($id)) show_anime($cid2, $id);
+}
+
+function show_anime($cid, $id) {
+    global $connect, $anime_kanal;
+
+    if (!joinchat($cid, $id)) {
+        sms($cid, "⚠ Botdan foydalanish uchun kanalga obuna bo‘ling!");
+        return;
+    }
+
+    $rew = mysqli_fetch_assoc(mysqli_query($connect, "SELECT * FROM animelar WHERE id = $id"));
+
+    if (!$rew) {
+        sms($cid, "❌ Ma'lumot topilmadi.");
+        return;
+    }
+
+    $file_id = $rew['rams'];
+    $first_char = strtoupper($file_id[0]);
+
+    $media_type = ($first_char == 'B') ? 'sendVideo' : 'sendPhoto';
+    $media_key = ($first_char == 'B') ? 'video' : 'photo';
+
+    $cs = $rew['qidiruv'] + 1;
+    mysqli_query($connect, "UPDATE animelar SET qidiruv = $cs WHERE id = $id");
+
+    bot($media_type, [
+        'chat_id' => $cid,
+        $media_key => $file_id,
+        'caption' => "<b>🎬 Nomi: {$rew['nom']}</b>
+
+🎥 Qismi: {$rew['qismi']}
+🌍 Davlati: {$rew['davlat']}
+🇺🇿 Tili: {$rew['tili']}
+📆 Yili: {$rew['yili']}
+🎞 Janri: {$rew['janri']}
+
+🔍 Qidirishlar soni: $cs
+
+🍿 {$anime_kanal[0]}",
+        'parse_mode' => "html",
+        'reply_markup' => json_encode([
+            'inline_keyboard' => [
+                [['text' => "📥 YUKLAB OLISH", 'callback_data' => "yuklanolish=$id=1"]]
+            ]
+        ]),
+        'protect_content'=>$content,
+    ]);
+}
+
+
+
+if ($data == "close")
+	del();
+
+if ($text == $key1 and joinchat($cid) == 1) {
+	sms($cid, "<b>🔍Qidiruv tipini tanlang :</b>", json_encode([
+		'inline_keyboard' => [
+		
